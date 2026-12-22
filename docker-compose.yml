@@ -1,0 +1,179 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: opendpp-postgres
+    environment:
+      POSTGRES_USER: opendpp
+      POSTGRES_PASSWORD: opendpp
+      POSTGRES_DB: opendpp
+    ports:
+      - "5433:5432"
+    volumes:
+      - opendpp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opendpp -d opendpp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  hardhat:
+    build:
+      context: .
+      dockerfile: contracts/Dockerfile
+      target: dev
+    container_name: opendpp-hardhat
+    ports:
+      - "8545:8545"
+    volumes:
+      - ./contracts:/app
+      - opendpp_contract_artifacts:/app/deployments
+      - /app/node_modules
+      - /app/cache
+      - /app/artifacts
+      - /app/typechain-types
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "test -f /app/deployments/localhost.json",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: ${API_TARGET:-dev}
+    container_name: opendpp-api
+    environment:
+      DATABASE_URL: postgresql+asyncpg://opendpp:opendpp@postgres:5432/opendpp
+      DEBUG: "false"
+      CORS_ORIGINS: '["http://localhost:3130","http://127.0.0.1:3130"]'
+      QR_PUBLIC_BASE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3130}
+      SIGNER_URL: http://signer:8001
+      SIGNER_TOKEN_FILE: /run/secrets/signer_token
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      AUTH_CODE_SECRET_FILE: /run/secrets/auth_code_secret
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: "OriginWeave <no-reply@originweave.test>"
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
+      EMAIL_TEST_MODE: "true"
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-6}
+      AI_INPUT_USD_PER_MILLION_TOKENS: ${AI_INPUT_USD_PER_MILLION_TOKENS:-0}
+      AI_OUTPUT_USD_PER_MILLION_TOKENS: ${AI_OUTPUT_USD_PER_MILLION_TOKENS:-0}
+      AI_DAILY_BUDGET_MICROUSD: ${AI_DAILY_BUDGET_MICROUSD:-0}
+      ANCHOR_LOCAL_FEE_EXEMPTION: "true"
+      ANCHOR_RPC_URL: ${ANCHOR_RPC_URL:-http://hardhat:8545}
+      ANCHOR_CHAIN_LABEL: ${ANCHOR_CHAIN_LABEL:-localhost}
+      ANCHOR_EXPLORER_TX_TEMPLATE: ${ANCHOR_EXPLORER_TX_TEMPLATE:-}
+      # Hardhat's first deterministic account; loaded with 10000 ETH.
+      # For Polygon Amoy, set this to your own funded testnet key.
+      ANCHOR_DEPLOYMENT_PATH: /contracts/deployments/localhost.json
+    ports:
+      - "8080:8000"
+    volumes:
+      - ./api/src:/app/src
+      - ./api/alembic:/app/alembic
+      - ./api/alembic.ini:/app/alembic.ini
+      - ./api/tests:/app/tests
+      - ./schemas:/schemas
+      - ./seed:/seed
+      - opendpp_contract_artifacts:/contracts/deployments:ro
+      - ./.runtime/signer_token:/run/secrets/signer_token:ro
+      - ./.runtime/auth_code_secret:/run/secrets/auth_code_secret:ro
+      - opendpp_attachments:/data/attachments
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hardhat:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      target: ${WEB_TARGET:-dev}
+    container_name: opendpp-web
+    environment:
+      # Inside the docker network, the web RSC fetches from `api` by service name.
+      API_BASE_URL: http://api:8000
+      # The browser-visible URL (used for QR codes on the landing page) is the
+      # host-mapped port. Override with NEXT_PUBLIC_SITE_URL=https://opendpp.nader.info in prod.
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3130}
+      # Browser-visible API base URL (Phase 3: chat SSE goes here from the browser).
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}
+    ports:
+      - "3130:3000"
+    volumes:
+      - ./web/app:/app/app
+      - ./web/components:/app/components
+      - ./web/lib:/app/lib
+      - ./web/public:/app/public
+      - ./web/scripts:/app/scripts
+      - ./web/components.json:/app/components.json
+      - ./web/next.config.ts:/app/next.config.ts
+      - ./web/postcss.config.mjs:/app/postcss.config.mjs
+      - ./web/tsconfig.json:/app/tsconfig.json
+      - ./schemas:/schemas
+      # Keep node_modules from the image; don't let the host overwrite it.
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - api
+
+  mailpit:
+    image: axllent/mailpit:v1.31.5
+    container_name: opendpp-mailpit
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+
+  signer:
+    image: opendpp-api
+    container_name: opendpp-signer
+    command: ["uvicorn", "opendpp.signing_service:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      SIGNER_TOKEN_FILE: /run/secrets/signer_token
+      SIGNER_MASTER_KEY_FILE: /run/secrets/signer_master_key
+      SIGNER_KEY_DIR: /keys
+    volumes:
+      - ./api/src:/app/src:ro
+      - ./.runtime/signer_token:/run/secrets/signer_token:ro
+      - ./.runtime/signer_master_key:/run/secrets/signer_master_key:ro
+      - opendpp_signing_keys:/keys
+    restart: unless-stopped
+
+  anchor-worker:
+    image: opendpp-api
+    container_name: opendpp-anchor-worker
+    command: ["python", "-m", "opendpp.anchor.worker"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://opendpp:opendpp@postgres:5432/opendpp
+      ANCHOR_LOCAL_FEE_EXEMPTION: "true"
+      ANCHOR_RPC_URL: ${ANCHOR_RPC_URL:-http://hardhat:8545}
+      ANCHOR_CHAIN_LABEL: ${ANCHOR_CHAIN_LABEL:-localhost}
+      ANCHOR_EXPLORER_TX_TEMPLATE: ${ANCHOR_EXPLORER_TX_TEMPLATE:-}
+      ANCHOR_PRIVATE_KEY_FILE: /run/secrets/anchor_key
+      ANCHOR_DEPLOYMENT_PATH: /contracts/deployments/localhost.json
+    volumes:
+      - ./api/src:/app/src:ro
+      - ./.runtime/anchor_key:/run/secrets/anchor_key:ro
+      - opendpp_contract_artifacts:/contracts/deployments:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hardhat:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  opendpp_pgdata:
+  opendpp_contract_artifacts:
+  opendpp_signing_keys:
+  opendpp_attachments:

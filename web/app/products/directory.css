@@ -1,0 +1,125 @@
+.passport-directory.catalog { --directory-gap: clamp(12px, 1.5vw, 24px); padding-block-start: clamp(24px, 3.1vw, 52px); }
+html[data-motion="paused"] .site-main:has(> .passport-directory) { animation: none; }
+.passport-directory.catalog .catalog-title h1 { font-size: clamp(2.55rem, 5.5vw, 5.1rem); }
+.passport-directory .catalog-title p { margin-top: 8px; }
+.passport-directory .catalog-title .brand-actions { gap: 10px 18px; }
+.passport-directory .catalog-search { margin-top: 24px; max-width: 860px; }
+.directory-search-field {
+  display: flex; align-items: center; flex: 1; gap: 10px; min-width: 0;
+  padding-inline-start: 13px; border: 1px solid var(--brand-carbon); background: var(--brand-white);
+}
+.directory-search-field:focus-within { outline: 2px solid var(--brand-carbon); outline-offset: -3px; }
+.directory-search-field svg { flex: none; color: var(--brand-muted); }
+.passport-directory .directory-search-field input[type="search"] { border: 0; outline: none; padding-inline-start: 0; width: 100%; min-height: 52px; background: transparent; }
+.passport-directory .catalog-search button { padding-inline: clamp(12px, 2vw, 26px); }
+.directory-search-tools { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 2px 14px; margin-top: 5px; font-size: .86rem; }
+.directory-search-tools .catalog-filters { margin: 0; }
+.directory-search-tools > a { padding-block: 9px; }
+.passport-directory .catalog-bar { margin-top: 18px; }
+.passport-directory .catalog-bar nav:last-child a { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.directory-results { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 47px; }
+.directory-results .catalog-count { margin: 0; font: var(--type-technical-label); }
+.directory-results .motion-control { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; min-height: 36px; font: var(--type-technical-label); }
+.directory-entries { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--directory-gap); }
+.directory-entry {
+  display: grid; grid-template-rows: auto auto auto 1fr auto; min-width: 0;
+  border: 1px solid var(--brand-border); background: var(--brand-white);
+}
+.directory-photo-frame { min-width: 0; }
+.directory-photo { display: grid; place-items: center; position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 2; background: var(--brand-silver); }
+.directory-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 44%; }
+.directory-no-photo { color: var(--brand-muted); font-size: .76rem; padding: 8px; text-align: center; }
+.directory-scan { position: absolute; inset: 0; opacity: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+.directory-scan::before {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(to right, #fff4 0 1px, transparent 1px 24px), repeating-linear-gradient(to bottom, #fff4 0 1px, transparent 1px 24px);
+  border: 1px solid #fff6;
+}
+.directory-scan bdi {
+  position: absolute; inset-inline-start: 8px; inset-block-end: 8px; max-width: calc(100% - 16px);
+  padding: 5px 7px; background: var(--brand-carbon); color: var(--brand-acid); font: var(--type-technical-label);
+}
+.directory-photo:focus-visible .directory-scan { opacity: 1; }
+.directory-photo:focus-visible { outline-offset: -3px; }
+.directory-product { padding: 12px 15px 11px; min-width: 0; }
+.directory-product h2 { margin-top: 4px; font-size: clamp(1.12rem,1.8vw,1.55rem); line-height: 1.17; font-weight: 600; letter-spacing: -.023em; overflow-wrap: anywhere; }
+.passport-directory:lang(zh) h2 { letter-spacing: normal; }
+.directory-product a:hover { text-decoration: underline; text-underline-offset: .18em; }
+.directory-entries[data-layout="grid"] .directory-product { min-height: calc(30px + 1.85 * clamp(1.12rem,1.8vw,1.55rem)); }
+.directory-identity { padding: 9px 15px 10px; background: var(--brand-paper); border-block: 1px solid var(--brand-border); min-width: 0; }
+.directory-identity-label { display: flex; justify-content: space-between; align-items: center; gap: 6px 9px; flex-wrap: wrap; font: var(--type-technical-label); text-transform: uppercase; }
+.directory-identity-label .passport-status { text-transform: none; }
+.directory-identity dl { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 6px; }
+.directory-identity dl > div { min-width: 0; flex: 1 1 auto; }
+.directory-identity dt { font-size: .68rem; color: var(--brand-muted); }
+.directory-identity dd { font: var(--type-technical-label); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.directory-materials { padding: 11px 15px; min-width: 0; font-size: .79rem; }
+.directory-entry-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 5px; padding-inline: 14px; border-top: 1px solid var(--brand-border); }
+.directory-entry-actions > a { display: inline-flex; align-items: center; gap: 7px; min-height: 43px; font-size: .82rem; font-weight: 630; }
+.directory-entry-actions > a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.directory-entry-actions summary { min-height: 36px; border-radius: 2px; }
+.directory-entry-actions summary::-webkit-details-marker { display: none; }
+.directory-entry-actions > details > div { max-width: calc(100vw - 42px); border-radius: 0; box-shadow: none; }
+.directory-entry-actions .directory-add-batch { font-size: .75rem; }
+.directory-entries[data-layout="list"] { grid-template-columns: minmax(0,1fr); gap: 6px; }
+.directory-entries[data-layout="list"] .directory-entry {
+  grid-template: "photo product identity actions" auto / minmax(56px,.38fr) minmax(170px,1.4fr) minmax(290px,2fr) minmax(190px,auto);
+  align-items: stretch;
+}
+[data-layout="list"] .directory-photo-frame { grid-area: photo; align-self: stretch; }
+[data-layout="list"] .directory-photo { aspect-ratio: auto; height: 100%; min-height: 74px; }
+[data-layout="list"] .directory-product { grid-area: product; align-self: center; }
+[data-layout="list"] .directory-product h2 { font-size: clamp(.95rem,1.5vw,1.24rem); }
+[data-layout="list"] .directory-identity { grid-area: identity; display: grid; align-content: center; border: 0; border-inline: 1px solid var(--brand-border); }
+[data-layout="list"] .directory-identity dl { display: grid; grid-template-columns: minmax(104px,1.15fr) repeat(2,minmax(0,1fr)); }
+[data-layout="list"] .directory-identity-label > span:first-child { display: none; }
+[data-layout="list"] .directory-entry-actions { grid-area: actions; border: 0; align-content: center; gap: 0 9px; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="paused"]) .directory-entries { animation: directory-enter 190ms var(--ease) both; }
+  html:not([data-motion="paused"]) .directory-photo-frame[data-revealed="true"] .directory-photo img { animation: directory-image-in 360ms steps(8,end) both; }
+  html:not([data-motion="paused"]) .directory-entry-actions > a svg { transition: transform 170ms var(--ease); }
+  html:not([data-motion="paused"]) .directory-entry-actions > a:is(:hover,:focus-visible) svg { transform: translate(2px,-2px); }
+  html:not([data-motion="paused"]) .directory-entry-actions > details[open] > div { animation: directory-enter 160ms var(--ease) both; }
+}
+@media screen and (hover:hover) and (pointer:fine) {
+  .directory-photo:hover .directory-scan { opacity: 1; }
+}
+@media screen and (prefers-reduced-motion: no-preference) and (hover:hover) and (pointer:fine) {
+  html:not([data-motion="paused"]) .directory-photo img { transition: transform 360ms var(--ease); }
+  html:not([data-motion="paused"]) [data-layout="grid"] .directory-photo:hover img { transform: scale(1.035); }
+  html:not([data-motion="paused"]) .directory-scan { transition: opacity 180ms var(--ease); }
+  html:not([data-motion="paused"]) .directory-photo:hover .directory-scan::after {
+    content: ""; position: absolute; inset-inline: 0; top: 0; height: 100%;
+    background: linear-gradient(to bottom, transparent 0 8px, var(--brand-acid) 8px 10px, transparent 10px);
+    animation: directory-scan-pass 580ms var(--ease) both;
+  }
+}
+@keyframes directory-enter { from { opacity: .68; } to { opacity: 1; } }
+@keyframes directory-image-in {
+  from { clip-path: polygon(0 0, 30% 0, 30% 25%, 18% 25%, 18% 50%, 10% 50%, 10% 75%, 0 75%, 0 100%, 0 100%); }
+  to { clip-path: polygon(0 0, 100% 0, 100% 25%, 100% 25%, 100% 50%, 100% 50%, 100% 75%, 100% 75%, 100% 100%, 0 100%); }
+}
+@keyframes directory-scan-pass { 0% { transform: translateY(-10px); opacity: 0; } 18%, 84% { opacity: 1; } 100% { transform: translateY(102%); opacity: 0; } }
+@media (max-width: 950px) {
+  .directory-entries { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .directory-entries[data-layout="list"] .directory-entry { grid-template: "photo product actions" auto "photo identity actions" auto / minmax(56px,.28fr) minmax(0,1.6fr) minmax(96px,auto); }
+  [data-layout="list"] .directory-identity { border-inline: 0; border-top: 1px solid var(--brand-border); }
+  [data-layout="list"] .directory-entry-actions { display: grid; border-inline-start: 1px solid var(--brand-border); justify-content: start; }
+}
+@media (max-width: 640px) {
+  .passport-directory .catalog-title { align-items: start; }
+  .passport-directory .catalog-title .brand-actions { padding-block: 0; }
+  .passport-directory .catalog-search { margin-top: 16px; }
+  .passport-directory .catalog-bar { gap: 3px; margin-top: 12px; }
+  .passport-directory .catalog-bar a { padding-inline: 7px; font-size: .8rem; }
+  .passport-directory .catalog-bar nav:last-child a { min-width: 36px; }
+  .passport-directory .catalog-bar nav:last-child span { display: none; }
+  .directory-entries { grid-template-columns: minmax(0,1fr); }
+  .directory-entries[data-layout="grid"] .directory-product { min-height: 0; }
+  .directory-entries[data-layout="list"] .directory-entry { grid-template: "photo product" auto "identity identity" auto "actions actions" auto / 64px minmax(0,1fr); }
+  [data-layout="list"] .directory-photo { min-height: 60px; }
+  [data-layout="list"] .directory-identity dl { display: flex; }
+  [data-layout="list"] .directory-entry-actions { display: flex; border-inline: 0; border-top: 1px solid var(--brand-border); justify-content: space-between; }
+  .directory-entry-actions summary { min-height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) { .site-main:has(> .passport-directory) { animation: none; } }

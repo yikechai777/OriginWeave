@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 30s
+scrape_configs:
+  - job_name: originweave-api
+    metrics_path: /internal/metrics
+    authorization:
+      credentials_file: /run/secrets/metrics_token
+    static_configs:
+      - targets: [api:8000]
+  - job_name: originweave-alertmanager
+    static_configs:
+      - targets: [alertmanager:9093]
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]

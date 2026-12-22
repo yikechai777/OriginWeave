@@ -1,0 +1,73 @@
+# Overlay for an existing compose.ip-demo.yml deployment. Preserves its database and mailbox.
+x-sepolia-env: &sepolia-env
+  ANCHOR_CHAIN_LABEL: sepolia
+  ANCHOR_EXPECTED_CHAIN_ID: "11155111"
+  ANCHOR_RPC_URL_FILE: /run/secrets/sepolia_rpc_url
+  ANCHOR_CONTRACT_ADDRESS: ${SEPOLIA_CONTRACT_ADDRESS:?Set the actual deployed Sepolia contract address}
+  ANCHOR_EXPLORER_TX_TEMPLATE: https://sepolia.etherscan.io/tx/{tx}
+  ANCHOR_LOCAL_FEE_EXEMPTION: "false"
+  ANCHOR_MAX_GAS_PRICE_WEI: ${ANCHOR_MAX_GAS_PRICE_WEI:-0}
+  ANCHOR_MAX_TRANSACTION_FEE_WEI: ${ANCHOR_MAX_TRANSACTION_FEE_WEI:-0}
+  ANCHOR_DAILY_TRANSACTION_LIMIT: ${ANCHOR_DAILY_TRANSACTION_LIMIT:-0}
+  ANCHOR_DAILY_FEE_BUDGET_WEI: ${ANCHOR_DAILY_FEE_BUDGET_WEI:-0}
+  ANCHOR_MIN_BALANCE_WEI: ${ANCHOR_MIN_BALANCE_WEI:-0}
+  LLM_PROVIDER: ${LLM_PROVIDER:-deepseek}
+  DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek_api_key
+  DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+  AI_INPUT_USD_PER_MILLION_TOKENS: ${AI_INPUT_USD_PER_MILLION_TOKENS:-0.3}
+  AI_OUTPUT_USD_PER_MILLION_TOKENS: ${AI_OUTPUT_USD_PER_MILLION_TOKENS:-1.2}
+  AI_DAILY_BUDGET_MICROUSD: ${AI_DAILY_BUDGET_MICROUSD:-1000000}
+  EMAIL_DELIVERY_MODE: ${EMAIL_DELIVERY_MODE:-queued}
+  EMAIL_TEST_MODE: ${EMAIL_TEST_MODE:-true}
+services:
+  api:
+    environment: *sepolia-env
+    secrets: [sepolia_rpc_url, deepseek_api_key, auth_code_secret]
+    networks: [private, public]
+  anchor-worker:
+    image: originweave-api:ip-demo
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: "0.5"
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    command: [python, -m, opendpp.anchor.worker]
+    environment:
+      <<: *sepolia-env
+      DATABASE_URL: postgresql+asyncpg://opendpp:${POSTGRES_PASSWORD:?Use the existing deployment environment}@postgres:5432/opendpp
+      ANCHOR_PRIVATE_KEY_FILE: /run/secrets/sepolia_anchor_key
+    secrets: [sepolia_rpc_url, sepolia_anchor_key]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [private, public]
+  email-worker:
+    image: originweave-api:ip-demo
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: "0.25"
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    command: [python, -m, opendpp.email_worker]
+    environment:
+      <<: *sepolia-env
+      DATABASE_URL: postgresql+asyncpg://opendpp:${POSTGRES_PASSWORD:?Use the existing deployment environment}@postgres:5432/opendpp
+      AUTH_CODE_SECRET_FILE: /run/secrets/auth_code_secret
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
+      SMTP_FROM: "OriginWeave <no-reply@originweave.test>"
+    secrets: [auth_code_secret, deepseek_api_key]
+    depends_on:
+      postgres: {condition: service_healthy}
+      api: {condition: service_healthy}
+    networks: [private]
+secrets:
+  sepolia_rpc_url: {file: "${SEPOLIA_RUNTIME_DIR:-./.runtime/sepolia}/rpc_url"}
+  sepolia_anchor_key: {file: "${SEPOLIA_RUNTIME_DIR:-./.runtime/sepolia}/anchor_key"}
+  deepseek_api_key: {file: "${SEPOLIA_RUNTIME_DIR:-./.runtime/sepolia}/deepseek_api_key"}
+  auth_code_secret: {file: "./.runtime/ip-demo/auth_code_secret"}

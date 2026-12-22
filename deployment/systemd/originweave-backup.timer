@@ -1,0 +1,11 @@
+[Unit]
+Description=Run OriginWeave backup each day
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+Unit=originweave-backup.service
+
+[Install]
+WantedBy=timers.target

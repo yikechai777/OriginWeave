@@ -1,0 +1,20 @@
+{
+    email {$TLS_EMAIL}
+}
+{$PUBLIC_HOST} {
+    encode zstd gzip
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+    @private path /internal/* /readyz /healthz /docs* /redoc* /openapi.json
+    respond @private 404
+    @api path /api/*
+    reverse_proxy @api api:8000 {
+        header_up X-Forwarded-For {remote_host}
+    }
+    reverse_proxy web:3000 {
+        header_up X-Forwarded-For {remote_host}
+    }
+}

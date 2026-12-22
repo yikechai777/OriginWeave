@@ -1,0 +1,90 @@
+groups:
+  - name: originweave
+    rules:
+      - alert: ApiScrapeUnavailable
+        expr: up{job="originweave-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: OriginWeave API metrics unavailable
+      - alert: ApiServerErrors
+        expr: sum(rate(originweave_http_requests_total{status=~"5.."}[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: OriginWeave API is returning server errors
+      - alert: DatabaseUnavailable
+        expr: originweave_database_ready == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: OriginWeave API cannot reach its database
+
+      - alert: StorageMetricsUnavailable
+        expr: originweave_storage_valid == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: Project storage capacity metrics unavailable}
+      - alert: HostDiskLow
+        expr: originweave_storage_available_bytes / originweave_storage_total_bytes < 0.10
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: Project storage has less than ten percent available space}
+      - alert: HostMemoryMetricsUnavailable
+        expr: originweave_host_memory_valid == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: Linux memory capacity metrics unavailable}
+      - alert: HostMemoryLow
+        expr: originweave_host_memory_available_bytes / originweave_host_memory_total_bytes < 0.10
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: Linux available memory is below ten percent}
+      - alert: BackupStateUnavailable
+        expr: originweave_backup_configured == 0 or originweave_backup_status_valid == 0
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: Backup schedule has no valid operational status}
+      - alert: BackupFailed
+        expr: originweave_backup_failed == 1
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: Encrypted backup or remote verification failed}
+      - alert: BackupOverdue
+        expr: time() - originweave_backup_last_success_timestamp_seconds > 93600 or time() - originweave_backup_last_remote_success_timestamp_seconds > 93600
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: No fully verified off-host backup in the past 26 hours}
+      - alert: BackupStuck
+        expr: originweave_backup_in_progress == 1 and time() - originweave_backup_last_attempt_timestamp_seconds > 7200
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: Backup operation has been in progress for more than two hours}
+      - alert: AlertmanagerUnavailable
+        expr: up{job="originweave-alertmanager"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: Notification service unavailable - check through an independent external monitor}
+      - alert: NotificationDeliveryFailed
+        expr: sum(increase(alertmanager_notifications_failed_total[10m])) > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: Alertmanager failed to send notifications}
+      - alert: AnchorWalletUnavailable
+        expr: originweave_anchor_wallet_available == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: Chain wallet status is unavailable or worker observations are stale}
+      - alert: AnchorBalanceLow
+        expr: originweave_anchor_balance_low == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: Anchor wallet balance is below the configured reserve}
+      - alert: AnchorBudgetReached
+        expr: originweave_anchor_daily_limit_reached == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: Daily anchoring quota or conservative fee budget reached}

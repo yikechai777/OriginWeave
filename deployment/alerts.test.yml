@@ -1,0 +1,50 @@
+rule_files:
+  - /etc/prometheus/alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="originweave-api"}'
+        values: '0+0x15'
+      - series: originweave_backup_failed
+        values: '1+0x15'
+      - series: originweave_anchor_balance_low
+        values: '1+0x15'
+      - series: 'originweave_storage_available_bytes{store="attachments"}'
+        values: '5+0x15'
+      - series: 'originweave_storage_total_bytes{store="attachments"}'
+        values: '100+0x15'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ApiScrapeUnavailable
+        exp_alerts:
+          - exp_labels: {job: originweave-api, severity: critical}
+            exp_annotations: {summary: OriginWeave API metrics unavailable}
+      - eval_time: 3m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: Encrypted backup or remote verification failed}
+      - eval_time: 3m
+        alertname: AnchorBalanceLow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: Anchor wallet balance is below the configured reserve}
+      - eval_time: 6m
+        alertname: HostDiskLow
+        exp_alerts:
+          - exp_labels: {store: attachments, severity: critical}
+            exp_annotations: {summary: Project storage has less than ten percent available space}
+  - interval: 1m
+    input_series:
+      - series: originweave_backup_failed
+        values: '0+0x15'
+      - series: originweave_anchor_balance_low
+        values: '0+0x15'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: BackupFailed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: AnchorBalanceLow
+        exp_alerts: []

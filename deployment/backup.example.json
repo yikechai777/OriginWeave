@@ -1,0 +1,18 @@
+{
+  "project_root": "/opt/originweave",
+  "project": "originweave",
+  "compose": "/opt/originweave/compose.production.yml",
+  "env_file": "/opt/originweave/.env.production",
+  "secret_dir": "/opt/originweave/.runtime/production",
+  "key_file": "/etc/originweave/backup_key",
+  "backup_dir": "/var/lib/originweave/backups",
+  "status_file": "/var/lib/originweave/backup-status/status.json",
+  "retain_local": 7,
+  "remote": {
+    "endpoint_url": "",
+    "region": "",
+    "bucket": "",
+    "prefix": "originweave/encrypted-backups",
+    "credentials_file": "/etc/originweave/s3-credentials.json"
+  }
+}

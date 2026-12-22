@@ -1,0 +1,251 @@
+# Default limits are a deployment starting profile, not measured capacity.
+x-runtime: &runtime
+  logging:
+    driver: json-file
+    options:
+      max-size: ${LOG_MAX_SIZE:-10m}
+      max-file: "${LOG_MAX_FILES:-3}"
+  pids_limit: 256
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql+asyncpg://opendpp:${POSTGRES_PASSWORD:?Set a strong URL-safe hexadecimal POSTGRES_PASSWORD}@postgres:5432/opendpp
+  DEBUG: "false"
+  SCHEMA_PATH: /schemas/textile-dpp.v1.json
+  CORS_ORIGINS: '["https://${PUBLIC_HOST:?Set PUBLIC_HOST}"]'
+  QR_PUBLIC_BASE_URL: https://${PUBLIC_HOST:?Set PUBLIC_HOST}
+  SESSION_COOKIE_SECURE: "true"
+  SIGNER_URL: http://signer:8001
+  SIGNER_TOKEN_FILE: /run/secrets/signer_token
+  METRICS_TOKEN_FILE: /run/secrets/metrics_token
+  ANCHOR_RPC_URL: ${ANCHOR_RPC_URL:?Set a production RPC URL}
+  ANCHOR_EXPECTED_CHAIN_ID: ${ANCHOR_EXPECTED_CHAIN_ID:-0}
+  ANCHOR_CHAIN_LABEL: ${ANCHOR_CHAIN_LABEL:?Set chain label}
+  ANCHOR_CONTRACT_ADDRESS: ${ANCHOR_CONTRACT_ADDRESS:?Set deployed contract address}
+  ANCHOR_MAX_GAS_PRICE_WEI: ${ANCHOR_MAX_GAS_PRICE_WEI:-0}
+  ANCHOR_MAX_TRANSACTION_FEE_WEI: ${ANCHOR_MAX_TRANSACTION_FEE_WEI:-0}
+  ANCHOR_DAILY_TRANSACTION_LIMIT: ${ANCHOR_DAILY_TRANSACTION_LIMIT:-0}
+  ANCHOR_DAILY_FEE_BUDGET_WEI: ${ANCHOR_DAILY_FEE_BUDGET_WEI:-0}
+  ANCHOR_MIN_BALANCE_WEI: ${ANCHOR_MIN_BALANCE_WEI:-0}
+  ANCHOR_LOCAL_FEE_EXEMPTION: "false"
+  BACKUP_STATUS_FILE: /run/backup-status/status.json
+  BACKUP_ARCHIVE_PATH: /run/backup-archives
+  ANCHOR_EXPLORER_TX_TEMPLATE: ${ANCHOR_EXPLORER_TX_TEMPLATE:-}
+  LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+  ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
+  DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek_api_key
+  DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+  EMAIL_DELIVERY_MODE: queued
+  EMAIL_TEST_MODE: "false"
+  AI_INPUT_USD_PER_MILLION_TOKENS: ${AI_INPUT_USD_PER_MILLION_TOKENS:-0}
+  AI_OUTPUT_USD_PER_MILLION_TOKENS: ${AI_OUTPUT_USD_PER_MILLION_TOKENS:-0}
+  AI_DAILY_BUDGET_MICROUSD: ${AI_DAILY_BUDGET_MICROUSD:-0}
+  AI_DAILY_TOKEN_BUDGET: ${AI_DAILY_TOKEN_BUDGET:-100000}
+  AI_GLOBAL_CONCURRENCY: ${AI_GLOBAL_CONCURRENCY:-4}
+  SMTP_HOST: ${SMTP_HOST:?Set SMTP host}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+  SMTP_FROM: ${SMTP_FROM:?Set verified mail sender}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  SMTP_SSL: ${SMTP_SSL:-false}
+  AUTH_CODE_SECRET_FILE: /run/secrets/auth_code_secret
+services:
+  postgres:
+    <<: *runtime
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-384m}
+    cpus: "${POSTGRES_CPU_LIMIT:-1.0}"
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: opendpp
+      POSTGRES_DB: opendpp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U opendpp -d opendpp]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [private]
+  migrate:
+    <<: *runtime
+    mem_limit: ${MIGRATE_MEMORY_LIMIT:-384m}
+    cpus: "${MIGRATE_CPU_LIMIT:-1.0}"
+    image: originweave-api:production
+    command: [alembic, upgrade, head]
+    environment: *api-env
+    secrets: [signer_token]
+    depends_on:
+      postgres: {condition: service_healthy}
+      signer: {condition: service_healthy}
+    restart: "no"
+    networks: [private]
+  api:
+    <<: *runtime
+    mem_limit: ${API_MEMORY_LIMIT:-512m}
+    cpus: "${API_CPU_LIMIT:-1.0}"
+    image: originweave-api:production
+    build: {context: ., dockerfile: api/Dockerfile, target: prod}
+    command: [uvicorn, opendpp.main:app, --host, 0.0.0.0, --port, "8000", --no-access-log, --log-level, info, --proxy-headers, --forwarded-allow-ips, "*"]
+    environment: *api-env
+    secrets: [signer_token, metrics_token, auth_code_secret, smtp_password, anthropic_api_key, deepseek_api_key]
+    volumes:
+      - attachments:/data/attachments
+      - ${BACKUP_STATUS_DIR:-./.runtime/production/backup-status}:/run/backup-status:ro
+      - ${BACKUP_ARCHIVE_DIR:-/var/lib/originweave/backups}:/run/backup-archives:ro
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://localhost:8000/readyz]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    networks: [private, egress]
+  web:
+    <<: *runtime
+    mem_limit: ${WEB_MEMORY_LIMIT:-384m}
+    cpus: "${WEB_CPU_LIMIT:-1.0}"
+    image: originweave-web:production
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      target: prod
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://${PUBLIC_HOST:?Set PUBLIC_HOST}
+        NEXT_PUBLIC_SITE_URL: https://${PUBLIC_HOST:?Set PUBLIC_HOST}
+    environment:
+      API_BASE_URL: http://api:8000
+      NEXT_PUBLIC_API_BASE_URL: https://${PUBLIC_HOST:?Set PUBLIC_HOST}
+      NEXT_PUBLIC_SITE_URL: https://${PUBLIC_HOST:?Set PUBLIC_HOST}
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    networks: [private]
+  email-worker:
+    <<: *runtime
+    image: originweave-api:production
+    mem_limit: 192m
+    cpus: "0.5"
+    command: [python, -m, opendpp.email_worker]
+    environment: *api-env
+    secrets: [auth_code_secret, smtp_password]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+    networks: [private, egress]
+  signer:
+    <<: *runtime
+    mem_limit: ${SIGNER_MEMORY_LIMIT:-128m}
+    cpus: "${SIGNER_CPU_LIMIT:-0.5}"
+    image: originweave-api:production
+    command: [uvicorn, opendpp.signing_service:app, --host, 0.0.0.0, --port, "8001", --no-access-log]
+    environment:
+      SIGNER_TOKEN_FILE: /run/secrets/signer_token
+      SIGNER_MASTER_KEY_FILE: /run/secrets/signer_master_key
+      SIGNER_KEY_DIR: /keys
+    secrets: [signer_token, signer_master_key]
+    volumes: [signing_keys:/keys]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1',8001),timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+    networks: [private]
+  anchor-worker:
+    <<: *runtime
+    mem_limit: ${ANCHOR_WORKER_MEMORY_LIMIT:-256m}
+    cpus: "${ANCHOR_WORKER_CPU_LIMIT:-0.5}"
+    image: originweave-api:production
+    command: [python, -m, opendpp.anchor.worker]
+    environment:
+      <<: *api-env
+      ANCHOR_PRIVATE_KEY_FILE: /run/secrets/anchor_key
+    secrets: [anchor_key]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+    networks: [private, egress]
+  caddy:
+    <<: *runtime
+    mem_limit: ${CADDY_MEMORY_LIMIT:-128m}
+    cpus: "${CADDY_CPU_LIMIT:-0.5}"
+    image: caddy:2-alpine
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST}
+      TLS_EMAIL: ${TLS_EMAIL:?Set certificate contact email}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deployment/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, api, email-worker]
+    restart: unless-stopped
+    networks: [private, egress]
+  prometheus:
+    <<: *runtime
+    # File-backed compose secrets retain the host's root-only (0600) permissions.
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    mem_limit: ${PROMETHEUS_MEMORY_LIMIT:-256m}
+    cpus: "${PROMETHEUS_CPU_LIMIT:-0.5}"
+    image: prom/prometheus:v3.2.1
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=15d, --storage.tsdb.retention.size=512MB, --query.max-concurrency=4]
+    volumes:
+      - ./deployment/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deployment/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics_data:/prometheus
+    secrets: [metrics_token]
+    restart: unless-stopped
+    networks: [private]
+  alertmanager:
+    <<: *runtime
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    image: prom/alertmanager:v0.28.1
+    command: [--config.file=/run/secrets/alertmanager_config, --storage.path=/alertmanager, --cluster.listen-address=]
+    mem_limit: ${ALERTMANAGER_MEMORY_LIMIT:-128m}
+    cpus: "${ALERTMANAGER_CPU_LIMIT:-0.5}"
+    secrets: [alertmanager_config, smtp_password, alert_webhook_url]
+    volumes: [alertmanager_data:/alertmanager]
+    restart: unless-stopped
+    networks: [private, egress]
+
+secrets:
+  alertmanager_config: {file: "${RUNTIME_DIR:-./.runtime/production}/alertmanager_config"}
+  alert_webhook_url: {file: "${RUNTIME_DIR:-./.runtime/production}/alert_webhook_url"}
+  anthropic_api_key: {file: "${RUNTIME_DIR:-./.runtime/production}/anthropic_api_key"}
+  deepseek_api_key: {file: "${RUNTIME_DIR:-./.runtime/production}/deepseek_api_key"}
+  signer_token: {file: "${RUNTIME_DIR:-./.runtime/production}/signer_token"}
+  signer_master_key: {file: "${RUNTIME_DIR:-./.runtime/production}/signer_master_key"}
+  anchor_key: {file: "${RUNTIME_DIR:-./.runtime/production}/anchor_key"}
+  metrics_token: {file: "${RUNTIME_DIR:-./.runtime/production}/metrics_token"}
+  auth_code_secret: {file: "${RUNTIME_DIR:-./.runtime/production}/auth_code_secret"}
+  smtp_password: {file: "${RUNTIME_DIR:-./.runtime/production}/smtp_password"}
+volumes:
+  pgdata:
+  signing_keys:
+  attachments:
+  caddy_data:
+  caddy_config:
+  metrics_data:
+  alertmanager_data:
+networks:
+  private: {internal: true}
+  egress:

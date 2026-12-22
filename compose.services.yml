@@ -1,0 +1,51 @@
+# Add to the existing IP deployment and Sepolia overlay. Preserve its project name.
+x-mail-env: &mail-env
+  EMAIL_DELIVERY_MODE: queued
+  EMAIL_TEST_MODE: ${EMAIL_TEST_MODE:-true}
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_FROM: ${SMTP_FROM:-OriginWeave <no-reply@originweave.test>}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+  SMTP_SSL: ${SMTP_SSL:-false}
+  AUTH_CODE_SECRET_FILE: /run/secrets/auth_code_secret
+  EMAIL_GLOBAL_REQUESTS_PER_HOUR: ${EMAIL_GLOBAL_REQUESTS_PER_HOUR:-100}
+  EMAIL_GLOBAL_REQUESTS_PER_DAY: ${EMAIL_GLOBAL_REQUESTS_PER_DAY:-500}
+services:
+  api:
+    environment:
+      <<: *mail-env
+      LLM_PROVIDER: deepseek
+      DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek_api_key
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:?Set the verified model ID}
+      AI_INPUT_USD_PER_MILLION_TOKENS: ${AI_INPUT_USD_PER_MILLION_TOKENS:?Set model pricing}
+      AI_OUTPUT_USD_PER_MILLION_TOKENS: ${AI_OUTPUT_USD_PER_MILLION_TOKENS:?Set model pricing}
+      AI_DAILY_BUDGET_MICROUSD: ${AI_DAILY_BUDGET_MICROUSD:?Set daily ceiling}
+      AI_DAILY_TOKEN_BUDGET: ${AI_DAILY_TOKEN_BUDGET:-100000}
+      AI_GLOBAL_REQUESTS_PER_DAY: ${AI_GLOBAL_REQUESTS_PER_DAY:-100}
+      AI_IP_REQUESTS_PER_MINUTE: ${AI_IP_REQUESTS_PER_MINUTE:-5}
+      AI_IP_REQUESTS_PER_DAY: ${AI_IP_REQUESTS_PER_DAY:-20}
+      AI_GLOBAL_CONCURRENCY: ${AI_GLOBAL_CONCURRENCY:-2}
+    secrets: [deepseek_api_key, smtp_password]
+    networks: [private, public]
+  email-worker:
+    image: originweave-api:ip-demo
+    restart: unless-stopped
+    mem_limit: 192m
+    cpus: "0.5"
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    command: [python, -m, opendpp.email_worker]
+    environment:
+      <<: *mail-env
+      DATABASE_URL: postgresql+asyncpg://opendpp:${POSTGRES_PASSWORD:?Use the existing environment}@postgres:5432/opendpp
+    secrets: [auth_code_secret, smtp_password]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [private, public]
+secrets:
+  deepseek_api_key: {file: "${SERVICES_RUNTIME_DIR:?Set private runtime directory}/deepseek_api_key"}
+  smtp_password: {file: "${SERVICES_RUNTIME_DIR:?Set private runtime directory}/smtp_password"}

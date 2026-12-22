@@ -1,0 +1,22 @@
+[Unit]
+Description=OriginWeave encrypted verified offsite backup
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+WorkingDirectory=/opt/originweave
+ExecStart=/opt/originweave/.backup-venv/bin/python /opt/originweave/scripts/automated_backup.py --config /etc/originweave/backup.json
+ExecStopPost=/opt/originweave/.backup-venv/bin/python /opt/originweave/scripts/record_backup_failure.py --config /etc/originweave/backup.json
+TimeoutStartSec=2h
+MemoryHigh=512M
+MemoryMax=768M
+TasksMax=64
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=true
+PrivateTmp=true
